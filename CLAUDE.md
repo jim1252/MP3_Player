@@ -30,8 +30,9 @@ James's MP3 player for the Raspberry Pi, written in Python with Tkinter (window)
   playlist table, position slider, buttons + horizontal volume, status bar with a small Exit button.
   The window section starts at `# ---------------- The window ----------------`.
 - `song_paths` holds the full path of every song, in the same order as the playlist table.
-- The playlist is a ttk `Treeview` (`song_display`) with columns #, Title, Artist, Album, Time,
-  Rating, Plays, Last played.
+- The playlist is a ttk `Treeview` (`song_display`) with columns #, Title, Artist, Album, Year, Time,
+  Rating, Plays, Last played. Year comes from the tags: original release date if there is one,
+  else recording/release date (`tags['year']`, `tags['year_is_original']`).
   Each row's id is its index in `song_paths` as text ('0', '1'...). `selected_index()` gives the
   selected row, `refresh_playlist()` rebuilds the table after songs are removed, moved or sorted.
 - Clicking a heading calls `sort_playlist(column)`; `mark_changed()` clears the sort arrow.

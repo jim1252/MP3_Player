@@ -371,8 +371,8 @@ def display_name(path):
 # ---------------- The playlist table ----------------
 # The playlist is a table (a ttk Treeview) with these columns.
 # Each row's id is its position in song_paths as text ('0', '1', '2' ...), so row '3' is song_paths[3].
-PLAYLIST_COLUMNS = ('num', 'title', 'artist', 'album', 'time', 'rating', 'plays', 'last')
-COLUMN_HEADINGS = {'num': '#', 'title': 'Title', 'artist': 'Artist', 'album': 'Album', 'time': 'Time', 'rating': 'Rating', 'plays': 'Plays', 'last': 'Last played'}
+PLAYLIST_COLUMNS = ('num', 'title', 'artist', 'album', 'year', 'time', 'rating', 'plays', 'last')
+COLUMN_HEADINGS = {'num': '#', 'title': 'Title', 'artist': 'Artist', 'album': 'Album', 'year': 'Year', 'time': 'Time', 'rating': 'Rating', 'plays': 'Plays', 'last': 'Last played'}
 
 # Length of a song as minutes:seconds for the Time column, e.g. 3:42
 def short_time(seconds):
@@ -383,7 +383,7 @@ def short_time(seconds):
 def add_row(index):
 	path = song_paths[index]
 	tags = read_tags(path)
-	song_display.insert('', END, iid=str(index), values=(index + 1, tags['title'], tags['artist'], tags['album'], short_time(get_length(path)),
+	song_display.insert('', END, iid=str(index), values=(index + 1, tags['title'], tags['artist'], tags['album'], year_text(tags), short_time(get_length(path)),
 		stars_text(song_rating(path)), play_count(path), short_last_played(path)))
 
 # Empty the table (song_paths isn't touched)
@@ -443,6 +443,10 @@ def sort_key(path, column):
 		return (artist, album, track_number(tags), title)
 	if column == 'album':
 		return (album, track_number(tags), title)
+	if column == 'year':
+		# Oldest first; songs with no year go to the end
+		year = tags['year']
+		return (year is None, year or 0, artist, album, track_number(tags), title)
 	if column == 'rating':
 		return (song_rating(path), play_count(path), title)
 	if column == 'plays':
@@ -672,6 +676,9 @@ def read_tags_from_file(path):
 	tags = {
 		'title': display_name(path), 'artist': 'Unknown', 'album': 'Unknown',
 		'track': 'Unknown', 'composer': 'Unknown', 'publisher': 'Unknown', 'genre': 'None',
+		# year is a number like 1979, or None if the song has no date in its tags.
+		# year_is_original is True when it came from the "original release date" tag.
+		'year': None, 'year_is_original': False,
 	}
 	try:
 		audio = eyed3.load(path)
@@ -691,7 +698,22 @@ def read_tags_from_file(path):
 	tags['publisher'] = tag.publisher or tags['publisher']
 	if tag.genre is not None and tag.genre.name:
 		tags['genre'] = tag.genre.name
+	# Year: best is the original release date (when the song first came out). If that's not
+	# there, use the recording date or release date, which are usually the year of that album.
+	if tag.original_release_date and tag.original_release_date.year:
+		tags['year'] = tag.original_release_date.year
+		tags['year_is_original'] = True
+	elif tag.recording_date and tag.recording_date.year:
+		tags['year'] = tag.recording_date.year
+	elif tag.release_date and tag.release_date.year:
+		tags['year'] = tag.release_date.year
 	return tags
+
+# The year as text for the table ('' if the song doesn't have one)
+def year_text(tags):
+	if tags['year'] is None:
+		return ''
+	return str(tags['year'])
 
 # Lengths of songs we've already read, so each file only gets opened once
 # (the playlist total adds them all up every time a song is added or removed)
@@ -767,6 +789,15 @@ def plays_text(path):
 	times = 'once' if count == 1 else f'{count} times'
 	return f'{times}, last {short_last_played(path)}'
 
+# The year for the details panel: "1979 (first release)" when it's the original release date,
+# just "2005" when it's only the album's year, or "Unknown"
+def year_detail(tags):
+	if tags['year'] is None:
+		return 'Unknown'
+	if tags['year_is_original']:
+		return f"{tags['year']} (first release)"
+	return str(tags['year'])
+
 #get the information for the selected song
 def song_info(track):
 	tags = read_tags(track)
@@ -777,7 +808,7 @@ def song_info(track):
 		f'Artist: {tags["artist"]}',
 		f'Album: {tags["album"]}',
 		f'Track: {tags["track"]}    Genre: {tags["genre"]}',
-		f'Duration: {length}',
+		f'Duration: {length}    Year: {year_detail(tags)}',
 		f'Played: {plays_text(track)}',
 		f'Rating: {stars_text(song_rating(track)) or "not rated"}',
 		f'Composer: {tags["composer"]}',
@@ -1778,9 +1809,10 @@ scroll_song_display.pack(side=RIGHT, fill=Y)
 song_display.pack(side=LEFT, fill=BOTH, expand=True)
 # Column widths - Title, Artist and Album stretch when the window gets wider
 song_display.column('num', width=40, minwidth=40, stretch=False, anchor=E)
-song_display.column('title', width=220, minwidth=100)
-song_display.column('artist', width=150, minwidth=80)
-song_display.column('album', width=150, minwidth=80)
+song_display.column('title', width=200, minwidth=100)
+song_display.column('artist', width=140, minwidth=80)
+song_display.column('album', width=140, minwidth=80)
+song_display.column('year', width=62, minwidth=62, stretch=False, anchor=E)
 song_display.column('time', width=55, minwidth=55, stretch=False, anchor=E)
 song_display.column('plays', width=50, minwidth=50, stretch=False, anchor=E)
 song_display.column('rating', width=80, minwidth=80, stretch=False, anchor=W)
