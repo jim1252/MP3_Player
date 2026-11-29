@@ -124,7 +124,9 @@ def add_saved_history(path, entry):
 	# The text "2026-11-26 10:59" sorts in date order, so the bigger one is the later time
 	if isinstance(other, str) and other > latest:
 		latest = other
-	play_history[path] = {'plays': plays, 'last_played': latest}
+	# Keep the higher of the two star ratings
+	rating = max(song_rating(path), rating_from(entry))
+	play_history[path] = {'plays': plays, 'last_played': latest, 'rating': rating}
 
 def save_history():
 	try:
@@ -182,6 +184,118 @@ def count_play(path):
 	shown = selected_index()
 	if shown is not None and song_paths[shown] == path:
 		song_info(path)
+
+# ---------------- Star ratings ----------------
+# Each song can have 0 to 5 stars (0 = not rated). They're kept in play_history.json with
+# the play count, e.g. {"plays": 12, "last_played": "2026-11-26 10:59", "rating": 4}
+# Set them by right-clicking a song (Rate) or with the 1-5 keys (0 clears).
+
+# The rating in one history entry (0 if there isn't a proper one)
+def rating_from(entry):
+	if isinstance(entry, dict) and isinstance(entry.get('rating'), int) and 0 <= entry['rating'] <= 5:
+		return entry['rating']
+	return 0
+
+# A song's star rating, 0 to 5
+def song_rating(path):
+	return rating_from(play_history.get(path))
+
+# Stars as text for the table and details panel: 3 -> '★★★☆☆', 0 -> ''
+def stars_text(rating):
+	if rating == 0:
+		return ''
+	return '★' * rating + '☆' * (5 - rating)
+
+# Give the selected song a rating (0 takes the rating off)
+def rate_selected(rating):
+	index = selected_index()
+	if index is None:
+		status_bar.config(text='Select a song to rate first  ')
+		return
+	path = song_paths[index]
+	entry = play_history.get(path)
+	if not isinstance(entry, dict):
+		entry = {}
+	entry['rating'] = rating
+	play_history[path] = entry
+	save_history()
+	# Update every row the song is in, and the details panel
+	for row, song in enumerate(song_paths):
+		if song == path:
+			song_display.set(str(row), 'rating', stars_text(rating))
+	song_info(path)
+	title = read_tags(path)['title']
+	if rating == 0:
+		status_bar.config(text=f'Rating taken off {title}  ')
+	else:
+		word = 'star' if rating == 1 else 'stars'
+		status_bar.config(text=f'{title}: {rating} {word}  ')
+
+# ---------------- Auto playlists ----------------
+# Playlist > Auto Playlists - made from the play history each time you open one, so they're
+# always up to date. They aren't saved as files, but Save Playlist will keep a copy of one.
+# Only songs that are still where they were (the file still exists) are included.
+AUTO_PLAYLIST_SIZE = 50     # most songs in Recently played and Most played
+# Name of the auto playlist on screen ('' = it's not an auto playlist)
+auto_playlist_name = ''
+
+# Every song in the history whose file is still there
+def songs_in_history():
+	found = []
+	for path in play_history:
+		if os.path.isfile(path):
+			found.append(path)
+	return found
+
+# Work out which songs go in an auto playlist, best first. Also says which column it's
+# in order of, so that column's heading gets the ▼ arrow.
+def auto_playlist_songs(kind):
+	songs = songs_in_history()
+	if kind == 'recent':
+		songs = [path for path in songs if last_played(path)]
+		songs.sort(key=last_played, reverse=True)
+		return songs[:AUTO_PLAYLIST_SIZE], 'last'
+	if kind == 'most':
+		songs = [path for path in songs if play_count(path) > 0]
+		# Most plays first; for the same number of plays, the most recently played first
+		songs.sort(key=lambda path: (play_count(path), last_played(path)), reverse=True)
+		return songs[:AUTO_PLAYLIST_SIZE], 'plays'
+	if kind == 'top':
+		songs = [path for path in songs if song_rating(path) >= 4]
+	else:
+		# 'favourites'
+		songs = [path for path in songs if song_rating(path) == 5]
+	# Highest rated first, then the most played
+	songs.sort(key=lambda path: (song_rating(path), play_count(path)), reverse=True)
+	return songs, 'rating'
+
+AUTO_PLAYLIST_NAMES = {
+	'recent': 'Recently played',
+	'most': 'Most played',
+	'top': 'Top rated (4 stars and up)',
+	'favourites': 'Favourites (5 stars)',
+}
+
+def open_auto_playlist(kind):
+	global playlist_file, playlist_changed, auto_playlist_name, sort_column, sort_reverse
+	if not ok_to_discard():
+		return
+	songs, column = auto_playlist_songs(kind)
+	name = AUTO_PLAYLIST_NAMES[kind]
+	fill_playlist(songs)
+	playlist_file = None
+	playlist_changed = False
+	auto_playlist_name = name + ' (auto)'
+	update_title()
+	# Show which column it's in order of
+	sort_column = column
+	sort_reverse = True
+	show_sort_arrow()
+	if songs:
+		word = 'song' if len(songs) == 1 else 'songs'
+		status_bar.config(text=f'{name} - {len(songs)} {word}  ')
+	else:
+		status_bar.config(text=f'{name} - no songs yet  ')
 
 # Called once a second while a song is playing (from play_time).
 # Adds up how long it's actually been listened to - jumping ahead with the slider doesn't count -
@@ -257,8 +371,8 @@ def display_name(path):
 # ---------------- The playlist table ----------------
 # The playlist is a table (a ttk Treeview) with these columns.
 # Each row's id is its position in song_paths as text ('0', '1', '2' ...), so row '3' is song_paths[3].
-PLAYLIST_COLUMNS = ('num', 'title', 'artist', 'album', 'time', 'plays', 'last')
-COLUMN_HEADINGS = {'num': '#', 'title': 'Title', 'artist': 'Artist', 'album': 'Album', 'time': 'Time', 'plays': 'Plays', 'last': 'Last played'}
+PLAYLIST_COLUMNS = ('num', 'title', 'artist', 'album', 'time', 'rating', 'plays', 'last')
+COLUMN_HEADINGS = {'num': '#', 'title': 'Title', 'artist': 'Artist', 'album': 'Album', 'time': 'Time', 'rating': 'Rating', 'plays': 'Plays', 'last': 'Last played'}
 
 # Length of a song as minutes:seconds for the Time column, e.g. 3:42
 def short_time(seconds):
@@ -270,7 +384,7 @@ def add_row(index):
 	path = song_paths[index]
 	tags = read_tags(path)
 	song_display.insert('', END, iid=str(index), values=(index + 1, tags['title'], tags['artist'], tags['album'], short_time(get_length(path)),
-		play_count(path), short_last_played(path)))
+		stars_text(song_rating(path)), play_count(path), short_last_played(path)))
 
 # Empty the table (song_paths isn't touched)
 def clear_rows():
@@ -329,6 +443,8 @@ def sort_key(path, column):
 		return (artist, album, track_number(tags), title)
 	if column == 'album':
 		return (album, track_number(tags), title)
+	if column == 'rating':
+		return (song_rating(path), play_count(path), title)
 	if column == 'plays':
 		return (play_count(path), title)
 	if column == 'last':
@@ -345,7 +461,7 @@ def sort_playlist(column):
 	# except Plays and Last played, which start with the most played / most recent at the top.
 	if column == sort_column:
 		reverse = not sort_reverse
-	elif column in ('plays', 'last'):
+	elif column in ('rating', 'plays', 'last'):
 		reverse = True
 	else:
 		reverse = False
@@ -663,6 +779,7 @@ def song_info(track):
 		f'Track: {tags["track"]}    Genre: {tags["genre"]}',
 		f'Duration: {length}',
 		f'Played: {plays_text(track)}',
+		f'Rating: {stars_text(song_rating(track)) or "not rated"}',
 		f'Composer: {tags["composer"]}',
 		f'Publisher: {tags["publisher"]}',
 	]
@@ -1040,7 +1157,12 @@ def toggle_shuffle():
 
 # Show the playlist name in the window title, with a * if it has unsaved changes
 def update_title():
-	name = display_name(playlist_file) if playlist_file else 'New Playlist'
+	if playlist_file:
+		name = display_name(playlist_file)
+	elif auto_playlist_name:
+		name = auto_playlist_name
+	else:
+		name = 'New Playlist'
 	star = ' *' if playlist_changed else ''
 	root.title(f'My MP3 - {name}{star}')
 	# The playlist's name also goes at the top of the playlist
@@ -1147,11 +1269,9 @@ def read_playlist(path):
 
 # Load a playlist file - replaces the songs that are in the list now.
 # Used by Open Playlist and when the player starts up. Returns how many songs couldn't be found.
-def load_playlist(path):
-	global playlist_file, playlist_changed, current_index
-	# read_playlist can fail with OSError - whoever calls this deals with that
-	songs, missing = read_playlist(path)
-	# Empty the current list, then fill it from the file
+# Empty the playlist on screen and fill it with these songs (used by open and auto playlists)
+def fill_playlist(songs):
+	global current_index
 	stop()
 	clear_rows()
 	song_paths.clear()
@@ -1160,6 +1280,13 @@ def load_playlist(path):
 	for song in songs:
 		add_to_playlist(song)
 	update_summary()
+
+def load_playlist(path):
+	global playlist_file, playlist_changed, auto_playlist_name
+	# read_playlist can fail with OSError - whoever calls this deals with that
+	songs, missing = read_playlist(path)
+	fill_playlist(songs)
+	auto_playlist_name = ''
 	playlist_file = path
 	# Songs that couldn't be found are dropped, so the playlist has changed from what's in the file
 	playlist_changed = missing > 0
@@ -1184,12 +1311,13 @@ def open_playlist():
 
 # Start a new, empty playlist
 def new_playlist():
-	global playlist_file, playlist_changed
+	global playlist_file, playlist_changed, auto_playlist_name
 	if not ok_to_discard():
 		return
 	delete_all_songs()
 	playlist_file = None
 	playlist_changed = False
+	auto_playlist_name = ''
 	update_title()
 
 # ---------------- Adding a song to another playlist ----------------
@@ -1426,6 +1554,7 @@ Left / Right\tBack / Forward 10 seconds
 Ctrl+Left / Ctrl+Right\tPrevious / Next song
 Up / Down\tVolume up / down
 M\tMute / Unmute
+1 to 5\tRate the selected song (0 = no rating)
 Ctrl+O\tOpen playlist
 Ctrl+S\tSave playlist'''
 
@@ -1466,6 +1595,12 @@ playlist_menu.add_separator()
 playlist_menu.add_command(label="Move Song Up", command=move_up)
 playlist_menu.add_command(label="Move Song Down", command=move_down)
 playlist_menu.add_cascade(label="Add Song to Another Playlist", menu=make_add_menu(playlist_menu))
+# Auto playlists - made from the play counts and star ratings
+auto_menu = Menu(playlist_menu)
+playlist_menu.add_cascade(label="Auto Playlists", menu=auto_menu)
+for kind in ('recent', 'most', 'top', 'favourites'):
+	# 'kind=kind' makes each menu item remember its own kind
+	auto_menu.add_command(label=AUTO_PLAYLIST_NAMES[kind], command=lambda kind=kind: open_auto_playlist(kind))
 #add Song Menu
 add_song_menu = Menu(my_menu)
 my_menu.add_cascade(label="Add Songs", menu=add_song_menu)
@@ -1648,6 +1783,7 @@ song_display.column('artist', width=150, minwidth=80)
 song_display.column('album', width=150, minwidth=80)
 song_display.column('time', width=55, minwidth=55, stretch=False, anchor=E)
 song_display.column('plays', width=50, minwidth=50, stretch=False, anchor=E)
+song_display.column('rating', width=80, minwidth=80, stretch=False, anchor=W)
 song_display.column('last', width=120, minwidth=100, stretch=False, anchor=E)
 song_display.bind("<<TreeviewSelect>>", song_selected)
 # Double-click a song to play it
@@ -1680,6 +1816,13 @@ Tooltip(add_to_button, 'Add the selected song to another playlist')
 song_menu = Menu(root, tearoff=0)
 song_menu.add_command(label='Play', command=play)
 song_menu.add_cascade(label='Add to playlist', menu=make_add_menu(song_menu))
+# Rate > ★★★★★ ... No rating
+rate_menu = Menu(song_menu, tearoff=0)
+song_menu.add_cascade(label='Rate', menu=rate_menu)
+for stars in (5, 4, 3, 2, 1):
+	rate_menu.add_command(label=stars_text(stars), command=lambda stars=stars: rate_selected(stars))
+rate_menu.add_separator()
+rate_menu.add_command(label='No rating', command=lambda: rate_selected(0))
 song_menu.add_separator()
 song_menu.add_command(label='Move Up', command=move_up)
 song_menu.add_command(label='Move Down', command=move_down)
@@ -1724,6 +1867,9 @@ bind_key('<Up>', volume_up)
 bind_key('<Down>', volume_down)
 bind_key('<Key-m>', toggle_mute)
 bind_key('<Key-M>', toggle_mute)
+# 1 to 5 rate the selected song, 0 takes its rating off
+for stars in range(6):
+	bind_key(f'<Key-{stars}>', lambda stars=stars: rate_selected(stars))
 root.bind('<Control-s>', lambda event: save_playlist())
 root.bind('<Control-o>', lambda event: open_playlist())
 # The window's close (X) button
