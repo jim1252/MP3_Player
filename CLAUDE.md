@@ -14,13 +14,17 @@ James's MP3 player for the Raspberry Pi, written in Python with Tkinter (window)
   pygame + numpy, then draws 30 times a second in step with the song.
 - `tooltip.py` - hover tips for buttons. `Tooltip(widget, 'text')`, or pass a function for
   tips that change (e.g. Shuffle on/off).
-- `make_icons.py` - draws all the `icons/btn_*.png` button pictures in one matching style
-  (black with green). To change a button's look, edit this and re-run it - don't edit the PNGs.
+- `themes.py` - the themes (Normal, Christmas, Halloween, 80's): every colour, the title text, and which folder the
+  button pictures come from. To add a theme, copy one, add it to `THEMES`, and run `make_icons.py`.
+- `make_icons.py` - draws all the `btn_*.png` button pictures for every theme, in the colours from
+  `themes.py` (Normal -> `icons/`, the others -> `icons/<theme>/`, e.g. `icons/christmas/` with snow caps).
+  `icon_topper` adds an extra: 'snow', 'slime' (Halloween) or 'neon' (80's).
+  To change a button's look, edit this and re-run it - don't edit the PNGs.
 - `MP3_Good.py` - an older working version kept for reference. Don't change it; it still uses
   the old icons (`icons/back.png`, `play.png` etc.), so don't delete those.
 - `audio.py` - an early Tkinter learning file, not part of the player.
 - `MP3_player_notes.txt` - setup steps (venv, pip installs). Update it when a new package is needed.
-- `settings.json` - saved music/playlist folders, plus volume, mute, shuffle, repeat and the
+- `settings.json` - saved music/playlist folders, theme, plus volume, mute, shuffle, repeat and the
   last playlist/song/position (written on exit). Created when the player runs; not in git.
 - `play_history.json` - play count, last played time and star rating (0-5) for each song, keyed by
   full path. Written each time a play is counted or a song is rated. Not in git.
@@ -74,6 +78,13 @@ James's MP3 player for the Raspberry Pi, written in Python with Tkinter (window)
 - Auto playlists: Playlist > Auto Playlists. `auto_playlist_songs(kind)` picks songs from the history
   ('recent', 'most', 'top', 'favourites'), `open_auto_playlist(kind)` shows them via `fill_playlist()`.
   They aren't files (`playlist_file` is None, `auto_playlist_name` names them) until saved.
+
+- Themes: File > Theme (radio items on `theme_choice`) calls `choose_theme(name)`, which saves it in
+  settings and calls `apply_theme(name)`. That recolours the widgets in `window_parts`, `panel_parts`
+  and `text_buttons`, the ttk styles and the visualiser (`visualiser.set_colours()`, which also sets the
+  theme's `particles` - 'snow', 'embers' or 'sparkles', defined in `PARTICLES` in visualiser.py), and reloads every picture in `button_images` from the theme's icon folder.
+  Normal's None colours mean the system default, noted at start-up in `DEFAULT_BG` etc.
+  New widgets need adding to one of those lists so they follow the theme.
 
 ## Dependencies
 `pygame`, `mutagen`, `eyed3`, `pillow`, `numpy`, plus `python3-tk` from apt.

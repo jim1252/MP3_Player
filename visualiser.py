@@ -9,6 +9,7 @@
 #
 # Needs numpy:  pip install numpy
 
+import random
 import threading
 from tkinter import Canvas
 import numpy as np
@@ -30,6 +31,18 @@ RANGE_DB = 45          # loudness range shown, from an empty bar to a full one
 GREEN, YELLOW, RED = '#00e000', '#f0e000', '#ff2020'
 DIM_GREEN, DIM_YELLOW, DIM_RED = '#003000', '#303000', '#300808'
 PEAK_COLOUR = 'white'
+
+# Little specks that move over the bars in some themes (themes.py says which one to use).
+#   colours:   each speck gets one of these
+#   direction: 1 = falls down, -1 = floats up
+#   speed:     how fast they move (1 = normal)
+#   twinkle:   True = specks keep changing colour, like flickering lights
+PARTICLES = {
+	'snow': {'colours': ['white'], 'direction': 1, 'speed': 1.0, 'twinkle': False},
+	'embers': {'colours': ['#ff8c1a', '#ffb000', '#ff4500', '#ff2020'], 'direction': -1, 'speed': 0.8, 'twinkle': True},
+	'sparkles': {'colours': ['#ff2bd6', '#00f0ff', '#fff200', 'white'], 'direction': -1, 'speed': 0.5, 'twinkle': True},
+}
+SPECKS = 45            # how many specks there are
 
 FFT_SIZE = 2048        # number of samples looked at for each frame
 
@@ -107,17 +120,14 @@ class Visualiser:
 		gap = 3
 		bar_w = (width - gap * (BANDS + 1)) / BANDS
 		seg_h = (height - gap * (SEGMENTS + 1)) / SEGMENTS
+		self.width = width
+		self.height = height
 		self.lights = []
-		self.lit_colour = []
-		self.dim_colour = []
 		self.state = []
-		for s in range(SEGMENTS):
-			if s < SEGMENTS * 0.6:
-				self.lit_colour.append(GREEN); self.dim_colour.append(DIM_GREEN)
-			elif s < SEGMENTS * 0.85:
-				self.lit_colour.append(YELLOW); self.dim_colour.append(DIM_YELLOW)
-			else:
-				self.lit_colour.append(RED); self.dim_colour.append(DIM_RED)
+		self.peak_colour = PEAK_COLOUR
+		# Works out self.lit_colour and self.dim_colour for each light, bottom to top
+		self.work_out_colours((GREEN, YELLOW, RED), (DIM_GREEN, DIM_YELLOW, DIM_RED))
+
 		for b in range(BANDS):
 			x = gap + b * (bar_w + gap)
 			column = []
@@ -127,10 +137,80 @@ class Visualiser:
 				column.append(self.canvas.create_rectangle(x, y, x + bar_w, y + seg_h, fill=self.dim_colour[s], width=0))
 			self.lights.append(column)
 			self.state.append([self.dim_colour[s] for s in range(SEGMENTS)])
+
+		# Specks (snow, embers or sparkles, depending on the theme). They're made after the
+		# lights so they drift in front of the bars, and hidden until a theme asks for them.
+		self.particles = None   # which kind from PARTICLES is showing (None = none)
+		self.specks = []        # [canvas item, x, y, speed, size] for each speck
+		for i in range(SPECKS):
+			size = random.choice((3, 3, 4, 4, 5))
+			x = random.uniform(0, width)
+			y = random.uniform(0, height)
+			item = self.canvas.create_oval(x, y, x + size, y + size, fill='white', width=0, state='hidden')
+			# Bigger specks are nearer, so they move a little faster
+			self.specks.append([item, x, y, 0.3 + size * 0.2 + random.uniform(0, 0.3), size])
+
 		# Message shown while a song is being analysed
 		self.message = self.canvas.create_text(width / 2, height / 2, text='', fill='grey70', font=('Helvetica', 12))
 
 		self.tick()
+
+	# Share out the three colours up each bar: the bottom 60% of lights get the first,
+	# up to 85% the second, and the top ones the third
+	def work_out_colours(self, lit, dim):
+		self.lit_colour = []
+		self.dim_colour = []
+		for s in range(SEGMENTS):
+			if s < SEGMENTS * 0.6:
+				tier = 0
+			elif s < SEGMENTS * 0.85:
+				tier = 1
+			else:
+				tier = 2
+			self.lit_colour.append(lit[tier])
+			self.dim_colour.append(dim[tier])
+
+	# Change the colours (used when the theme changes).
+	# lit and dim are three colours each, bottom to top.
+	# particles is the name of one of PARTICLES ('snow' etc.), or None for no specks.
+	def set_colours(self, lit, dim, peak, background, particles=None):
+		self.work_out_colours(lit, dim)
+		self.peak_colour = peak
+		self.canvas.config(bg=background)
+		# Forget what colour each light is, so tick() repaints them all next time
+		for column in self.state:
+			for s in range(SEGMENTS):
+				column[s] = None
+		# An unknown name (a typing mistake in themes.py) just means no specks
+		if particles not in PARTICLES:
+			particles = None
+		self.particles = particles
+		for speck in self.specks:
+			if particles:
+				colour = random.choice(PARTICLES[particles]['colours'])
+				self.canvas.itemconfig(speck[0], state='normal', fill=colour)
+			else:
+				self.canvas.itemconfig(speck[0], state='hidden')
+
+	# Move every speck a little (down for snow, up for embers and sparkles), drifting
+	# from side to side. Specks that go off the bottom or top start again at the other end.
+	def move_specks(self):
+		kind = PARTICLES[self.particles]
+		for speck in self.specks:
+			item, x, y, speed, size = speck
+			y += speed * kind['speed'] * kind['direction']
+			x += random.uniform(-0.5, 0.5)
+			if y > self.height:
+				y = -size
+				x = random.uniform(0, self.width)
+			elif y < -size:
+				y = self.height
+				x = random.uniform(0, self.width)
+			speck[1], speck[2] = x, y
+			self.canvas.coords(item, x, y, x + size, y + size)
+			# Now and then give a twinkling speck a new colour
+			if kind['twinkle'] and random.random() < 0.05:
+				self.canvas.itemconfig(item, fill=random.choice(kind['colours']))
 
 	# Put the visualiser on screen (works like grid() on any widget)
 	def grid(self, **options):
@@ -195,12 +275,15 @@ class Visualiser:
 				if s < height:
 					colour = self.lit_colour[s]
 				elif s == self.peaks[b] - 1 and self.peaks[b] > height:
-					colour = PEAK_COLOUR
+					colour = self.peak_colour
 				else:
 					colour = self.dim_colour[s]
 				# Only change lights that need it - keeps it light on the Pi's processor
 				if self.state[b][s] != colour:
 					self.canvas.itemconfig(self.lights[b][s], fill=colour)
 					self.state[b][s] = colour
+
+		if self.particles:
+			self.move_specks()
 
 		self.canvas.after(1000 // FPS, self.tick)
