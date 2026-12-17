@@ -14,10 +14,11 @@ James's MP3 player for the Raspberry Pi, written in Python with Tkinter (window)
   pygame + numpy, then draws 30 times a second in step with the song.
 - `tooltip.py` - hover tips for buttons. `Tooltip(widget, 'text')`, or pass a function for
   tips that change (e.g. Shuffle on/off).
-- `themes.py` - the themes (Normal, Christmas): every colour, the title text, and which folder the
+- `themes.py` - the themes (Normal, Christmas, Halloween, 80's): every colour, the title text, and which folder the
   button pictures come from. To add a theme, copy one, add it to `THEMES`, and run `make_icons.py`.
 - `make_icons.py` - draws all the `btn_*.png` button pictures for every theme, in the colours from
-  `themes.py` (Normal -> `icons/`, Christmas -> `icons/christmas/`, with snow caps).
+  `themes.py` (Normal -> `icons/`, the others -> `icons/<theme>/`, e.g. `icons/christmas/` with snow caps).
+  `icon_topper` adds an extra: 'snow', 'slime' (Halloween) or 'neon' (80's).
   To change a button's look, edit this and re-run it - don't edit the PNGs.
 - `MP3_Good.py` - an older working version kept for reference. Don't change it; it still uses
   the old icons (`icons/back.png`, `play.png` etc.), so don't delete those.
@@ -80,8 +81,8 @@ James's MP3 player for the Raspberry Pi, written in Python with Tkinter (window)
 
 - Themes: File > Theme (radio items on `theme_choice`) calls `choose_theme(name)`, which saves it in
   settings and calls `apply_theme(name)`. That recolours the widgets in `window_parts`, `panel_parts`
-  and `text_buttons`, the ttk styles and the visualiser (`visualiser.set_colours()`, which also turns
-  snow on/off), and reloads every picture in `button_images` from the theme's icon folder.
+  and `text_buttons`, the ttk styles and the visualiser (`visualiser.set_colours()`, which also sets the
+  theme's `particles` - 'snow', 'embers' or 'sparkles', defined in `PARTICLES` in visualiser.py), and reloads every picture in `button_images` from the theme's icon folder.
   Normal's None colours mean the system default, noted at start-up in `DEFAULT_BG` etc.
   New widgets need adding to one of those lists so they follow the theme.
 

@@ -1963,8 +1963,8 @@ def apply_theme(name):
 	style.configure('Horizontal.TScale', background=theme['slider_bg'] or DEFAULT_SLIDER_BG,
 		troughcolor=theme['slider_trough'] or DEFAULT_SLIDER_TROUGH)
 
-	# Visualiser bars (and snow for Christmas)
-	visualiser.set_colours(theme['bars_lit'], theme['bars_dim'], theme['bars_peak'], theme['bars_bg'], theme['snow'])
+	# Visualiser bars (and the snow, embers or sparkles over them)
+	visualiser.set_colours(theme['bars_lit'], theme['bars_dim'], theme['bars_peak'], theme['bars_bg'], theme['particles'])
 
 	# Button pictures - load the theme's picture into each one. Every button using that
 	# picture changes by itself. If a theme's picture is missing, the normal one is kept.

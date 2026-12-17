@@ -2,7 +2,7 @@
 #
 # Run it once to (re)make the pictures for every theme:
 #     python make_icons.py
-# The colours come from themes.py ('icon_face', 'icon_on', 'icon_off', 'icon_snow').
+# The colours come from themes.py ('icon_face', 'icon_on', 'icon_off', 'icon_edge', 'icon_topper').
 # Change them there and run this again to restyle every button at once.
 # Each theme's pictures go in its own folder ('icon_folder'), e.g. icons/christmas.
 
@@ -20,7 +20,8 @@ SCALE = 4              # drawn 4 times bigger then shrunk, which gives smooth ed
 FACE = '#111111'       # inside of the button
 ON = '#00e000'         # symbol and edge
 OFF = '#707070'        # used for Shuffle/Repeat/Mute when they're switched off
-SNOW = False           # True = a little cap of snow on top of each button
+EDGE = None            # ring round the button when it's on (None = same as the symbol)
+TOPPER = None          # extra decoration: None, 'snow', 'slime' or 'neon'
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 icon_dir = os.path.join(script_dir, 'icons')
@@ -40,9 +41,19 @@ def font(size):
 def blank(colour):
 	img = Image.new('RGBA', (100 * SCALE, 100 * SCALE), (0, 0, 0, 0))
 	d = ImageDraw.Draw(img)
-	d.ellipse(p(3, 3, 97, 97), fill=FACE, outline=colour, width=4 * SCALE)
-	if SNOW:
+	# The ring uses the theme's edge colour if it has one - but not on switched-off buttons,
+	# which stay all grey
+	edge = colour
+	if EDGE and colour == ON:
+		edge = EDGE
+	d.ellipse(p(3, 3, 97, 97), fill=FACE, outline=edge, width=4 * SCALE)
+	if TOPPER == 'snow':
 		snow_cap(d)
+	elif TOPPER == 'slime':
+		slime(d)
+	elif TOPPER == 'neon':
+		# A thin second ring just inside the first, like a glowing neon tube
+		d.ellipse(p(11, 11, 89, 89), outline=colour, width=2 * SCALE)
 	return img, d
 
 
@@ -53,6 +64,19 @@ def snow_cap(d):
 		d.ellipse(p(x - r, y - r, x + r, y + r), fill='white')
 	d.ellipse(p(37, 10, 45, 20), fill='white')
 	d.ellipse(p(60, 11, 66, 19), fill='white')
+
+
+# Green slime oozing over the top of the button, with drips running down the sides
+SLIME = '#7cff00'
+
+def slime(d):
+	# The blob along the top
+	for x, y, r in ((32, 9, 8), (44, 6, 8), (56, 6, 8), (68, 9, 8)):
+		d.ellipse(p(x - r, y - r, x + r, y + r), fill=SLIME)
+	# Drips: a stripe hanging down with a round drop on the end (x, how far down, width)
+	for x, bottom, w in ((27, 21, 5), (49, 17, 4), (63, 23, 5), (74, 19, 4)):
+		d.rectangle(p(x - w / 2, 8, x + w / 2, bottom), fill=SLIME)
+		d.ellipse(p(x - w * 0.8, bottom - w * 0.8, x + w * 0.8, bottom + w * 0.8), fill=SLIME)
 
 
 # Scale grid points up to the drawing size
@@ -196,7 +220,8 @@ if __name__ == '__main__':
 		FACE = theme['icon_face']
 		ON = theme['icon_on']
 		OFF = theme['icon_off']
-		SNOW = theme['icon_snow']
+		EDGE = theme['icon_edge']
+		TOPPER = theme['icon_topper']
 		icon_dir = os.path.join(script_dir, theme['icon_folder'])
 		os.makedirs(icon_dir, exist_ok=True)
 		print('---', theme['menu_name'], 'theme ->', theme['icon_folder'])
