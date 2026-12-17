@@ -1,20 +1,26 @@
 # Draws the player's control button pictures so they all match.
 #
-# Run it once to (re)make the pictures in the icons folder:
+# Run it once to (re)make the pictures for every theme:
 #     python make_icons.py
-# Change the colours or sizes below and run it again to restyle every button at once.
+# The colours come from themes.py ('icon_face', 'icon_on', 'icon_off', 'icon_snow').
+# Change them there and run this again to restyle every button at once.
+# Each theme's pictures go in its own folder ('icon_folder'), e.g. icons/christmas.
 
 import math
 import os
 from PIL import Image, ImageDraw, ImageFont, ImageOps
+from themes import THEMES
 
 # ---------------- Style ----------------
 SIZE = 56              # size of each button picture in pixels (the Play button is a bit bigger)
 PLAY_SIZE = 66
-FACE = '#111111'       # inside of the button
-ON = '#00e000'         # green - matches the playlist text
-OFF = '#707070'        # grey - used for Shuffle/Repeat when they're switched off
 SCALE = 4              # drawn 4 times bigger then shrunk, which gives smooth edges
+
+# These are filled in from each theme in turn at the bottom of the file
+FACE = '#111111'       # inside of the button
+ON = '#00e000'         # symbol and edge
+OFF = '#707070'        # used for Shuffle/Repeat/Mute when they're switched off
+SNOW = False           # True = a little cap of snow on top of each button
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 icon_dir = os.path.join(script_dir, 'icons')
@@ -35,7 +41,18 @@ def blank(colour):
 	img = Image.new('RGBA', (100 * SCALE, 100 * SCALE), (0, 0, 0, 0))
 	d = ImageDraw.Draw(img)
 	d.ellipse(p(3, 3, 97, 97), fill=FACE, outline=colour, width=4 * SCALE)
+	if SNOW:
+		snow_cap(d)
 	return img, d
+
+
+# A lumpy white cap of snow sitting on the top edge of the button, made of overlapping
+# circles, with a couple of drips hanging down
+def snow_cap(d):
+	for x, y, r in ((30, 10, 9), (42, 6, 9), (55, 6, 10), (68, 10, 9), (22, 16, 6), (77, 17, 6)):
+		d.ellipse(p(x - r, y - r, x + r, y + r), fill='white')
+	d.ellipse(p(37, 10, 45, 20), fill='white')
+	d.ellipse(p(60, 11, 66, 19), fill='white')
 
 
 # Scale grid points up to the drawing size
@@ -174,12 +191,21 @@ def mute():
 
 
 if __name__ == '__main__':
-	play()
-	pause()
-	stop()
-	previous_next()
-	skip10()
-	shuffle()
-	repeat()
-	speakers()
-	mute()
+	# Draw every button once for each theme, in that theme's colours and folder
+	for theme in THEMES.values():
+		FACE = theme['icon_face']
+		ON = theme['icon_on']
+		OFF = theme['icon_off']
+		SNOW = theme['icon_snow']
+		icon_dir = os.path.join(script_dir, theme['icon_folder'])
+		os.makedirs(icon_dir, exist_ok=True)
+		print('---', theme['menu_name'], 'theme ->', theme['icon_folder'])
+		play()
+		pause()
+		stop()
+		previous_next()
+		skip10()
+		shuffle()
+		repeat()
+		speakers()
+		mute()

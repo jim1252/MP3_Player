@@ -17,6 +17,7 @@ import ctypes
 from datetime import datetime, date
 from visualiser import Visualiser
 from tooltip import Tooltip
+from themes import THEMES
 
 root = Tk()
 root.title('My MP3')
@@ -46,6 +47,7 @@ settings = {
 	'last_playlist': '',    # the playlist file that was open ('' = none)
 	'last_song': -1,        # position in that playlist of the song that was loaded (-1 = none)
 	'last_position': 0,     # how far into that song it had got, in seconds
+	'theme': 'normal',      # the look of the player - one of the names in themes.py
 }
 
 def load_settings():
@@ -1613,6 +1615,13 @@ sleep_menu.add_radiobutton(label=OTHER_TIME_LABEL, variable=sleep_choice, value=
 # Remember where "Other time..." is in the menu, so its label can show the minutes typed in
 OTHER_TIME_LABEL_INDEX = sleep_menu.index(END)
 sleep_menu.add_radiobutton(label="End of this song", variable=sleep_choice, value=SLEEP_END_OF_SONG, command=set_sleep_timer)
+# File > Theme - the ticked item is the look being used.
+# apply_theme() is further down, after the window has been built.
+theme_choice = StringVar(value='normal')
+theme_menu = Menu(file_menu)
+file_menu.add_cascade(label="Theme", menu=theme_menu)
+for name, theme in THEMES.items():
+	theme_menu.add_radiobutton(label=theme['menu_name'], variable=theme_choice, value=name, command=lambda: choose_theme(theme_choice.get()))
 file_menu.add_separator()
 file_menu.add_command(label="Exit...", command=exit_player)
 # Playlist menu - save and open playlists
@@ -1707,9 +1716,15 @@ controls_row.pack(side=BOTTOM, fill=X, padx=14, pady=(0, 8))
 control_frame = Frame(controls_row)
 control_frame.pack(side=LEFT)
 
-# Images for the control buttons - all drawn by make_icons.py so they match
+# Images for the control buttons - all drawn by make_icons.py so they match.
+# Every picture is kept in button_images (by name) so apply_theme() can swap them all
+# for the theme's own pictures.
+button_images = {}
+
 def button_image(name):
-	return PhotoImage(file=os.path.join(script_dir, 'icons', f'btn_{name}.png'))
+	image = PhotoImage(file=os.path.join(script_dir, 'icons', f'btn_{name}.png'))
+	button_images[name] = image
+	return image
 
 previous_img = button_image('previous')
 back10_img = button_image('back10')
@@ -1874,6 +1889,99 @@ song_display.bind('<Button-3>', right_click)
 sort_hint = Label(move_frame, text='Click a column heading to sort', bg=PANEL, fg='#909090')
 sort_hint.pack(side=RIGHT, padx=8)
 
+# ---------------- Themes ----------------
+# A theme is a set of colours and button pictures (see themes.py). Picking one from
+# File > Theme recolours everything straight away - no need to restart.
+
+# The computer's own colours for the grey parts of the window, noted now before any theme
+# changes them, so the Normal theme can put them back
+DEFAULT_BG = root.cget('bg')
+DEFAULT_FG = status_bar.cget('fg')
+DEFAULT_BUTTON_BG = move_up_button.cget('bg')
+DEFAULT_BUTTON_FG = move_up_button.cget('fg')
+DEFAULT_BUTTON_ACTIVE = move_up_button.cget('activebackground')
+DEFAULT_SLIDER_BG = style.lookup('Horizontal.TScale', 'background')
+DEFAULT_SLIDER_TROUGH = style.lookup('Horizontal.TScale', 'troughcolor')
+
+# The parts of the window that are plain grey in the Normal theme
+window_parts = [root, top_frame, status_frame, status_bar, sleep_label, controls_row, control_frame,
+	volume_frame, vol_down_label, vol_up_label, volume_level, mute_button] + made
+# The parts that are black panels in the Normal theme
+panel_parts = [info_frame, album_art_label, playlist_frame, table_frame, move_frame]
+# The ordinary text buttons under the playlist
+text_buttons = [move_up_button, move_down_button, add_to_button]
+
+def apply_theme(name):
+	# An unknown name (e.g. a theme that's been taken out of themes.py) gets the normal look
+	theme = THEMES.get(name, THEMES['normal'])
+	# None in a theme means "the computer's usual colour"
+	window_bg = theme['window_bg'] or DEFAULT_BG
+	window_fg = theme['window_fg'] or DEFAULT_FG
+	button_bg = theme['button_bg'] or DEFAULT_BUTTON_BG
+	button_fg = theme['button_fg'] or DEFAULT_BUTTON_FG
+	panel_bg = theme['panel_bg']
+	panel_fg = theme['panel_fg']
+
+	# Title banner
+	title_label.config(text=theme['title'], bg=theme['title_bg'], fg=theme['title_fg'],
+		highlightbackground=theme['title_edge'], highlightcolor=theme['title_edge'])
+
+	# The window background, and everything that sits straight on it
+	for widget in window_parts:
+		widget.config(bg=window_bg)
+	for widget in (status_bar, volume_level):
+		widget.config(fg=window_fg)
+	# The picture buttons show the background round their edges, so match it when the
+	# mouse is over them too (otherwise a grey square appears)
+	for button in made + [mute_button]:
+		button.config(activebackground=window_bg)
+
+	# Now playing strip and playlist panels
+	for widget in panel_parts:
+		widget.config(bg=panel_bg)
+	for label in (current_song, song_info_label):
+		label.config(bg=panel_bg, fg=panel_fg)
+	header_frame.config(bg=theme['header_bg'])
+	for label in (playlist_header, playlist_summary):
+		label.config(bg=theme['header_bg'], fg=panel_fg)
+	sort_hint.config(bg=panel_bg, fg=theme['hint_fg'])
+
+	# Move Up / Move Down / Add to Playlist
+	for button in text_buttons:
+		if theme['button_bg']:
+			button.config(bg=button_bg, fg=button_fg, activebackground=theme['heading_hover'], activeforeground=button_fg)
+		else:
+			button.config(bg=DEFAULT_BUTTON_BG, fg=DEFAULT_BUTTON_FG, activebackground=DEFAULT_BUTTON_ACTIVE, activeforeground=DEFAULT_BUTTON_FG)
+
+	# The table of songs and its headings (these use the ttk Style set up above)
+	style.configure('Playlist.Treeview', background=panel_bg, fieldbackground=panel_bg, foreground=panel_fg)
+	style.map('Playlist.Treeview', background=[('selected', theme['selected_bg'])], foreground=[('selected', theme['selected_fg'])])
+	style.configure('Playlist.Treeview.Heading', background=theme['heading_bg'], foreground=theme['heading_fg'])
+	style.map('Playlist.Treeview.Heading', background=[('active', theme['heading_hover'])])
+
+	# The position and volume sliders
+	style.configure('Horizontal.TScale', background=theme['slider_bg'] or DEFAULT_SLIDER_BG,
+		troughcolor=theme['slider_trough'] or DEFAULT_SLIDER_TROUGH)
+
+	# Visualiser bars (and snow for Christmas)
+	visualiser.set_colours(theme['bars_lit'], theme['bars_dim'], theme['bars_peak'], theme['bars_bg'], theme['snow'])
+
+	# Button pictures - load the theme's picture into each one. Every button using that
+	# picture changes by itself. If a theme's picture is missing, the normal one is kept.
+	for picture, image in button_images.items():
+		path = os.path.join(script_dir, theme['icon_folder'], f'btn_{picture}.png')
+		if not os.path.exists(path):
+			path = os.path.join(script_dir, 'icons', f'btn_{picture}.png')
+		image.config(file=path)
+
+	theme_choice.set(name if name in THEMES else 'normal')
+
+# Picked from File > Theme: change the look and remember it for next time
+def choose_theme(name):
+	apply_theme(name)
+	settings['theme'] = name
+	save_settings()
+
 # ---------------- Keyboard shortcuts ----------------
 # Buttons and sliders mustn't take the keyboard focus, otherwise pressing Space on a
 # focused button would click it as well as doing the shortcut
@@ -1910,6 +2018,7 @@ root.protocol('WM_DELETE_WINDOW', exit_player)
 song_display.focus_set()
 
 update_title()
+apply_theme(settings['theme'])
 restore_state()
 
 root.mainloop()
